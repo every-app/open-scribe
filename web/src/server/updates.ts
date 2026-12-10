@@ -16,7 +16,7 @@ const PART = String.raw`-[0-9A-Za-z]{1,32}(?:\.[0-9A-Za-z]{1,32})*`;
  * Every App for Mac releases are `EveryApp-…` (TODO.md, "After the move"). No `/`, no `..`, nothing else.
  */
 const RELEASE_FILE = new RegExp(
-  String.raw`^Talk-${VERSION}(?:${PART}){0,4}\.(?:zip|dmg)(?:\.blockmap)?$`,
+  String.raw`^(?:Talk|EveryApp)-${VERSION}(?:${PART}){0,4}\.(?:zip|dmg)(?:\.blockmap)?$`,
 );
 
 export function isUpdateFile(name: string): boolean {

@@ -111,6 +111,8 @@ describe("the update file allowlist", () => {
       "Talk-1.2.3.dmg.blockmap",
       "Talk-10.0.12-mac.zip",
       "Talk-1.2.3-beta.1-universal-mac.zip",
+      "EveryApp-1.2.3-universal-mac.zip",
+      "EveryApp-1.2.3.dmg.blockmap",
     ]) {
       expect(isUpdateFile(name), name).toBe(true);
     }
