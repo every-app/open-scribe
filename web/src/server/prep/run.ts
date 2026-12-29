@@ -1,3 +1,8 @@
+import {
+  workersAiBinding,
+  workersAiChat,
+  WORKERS_AI_CHAT_MODEL,
+} from "../workers-ai";
 /**
  * The Worker's side of meeting preps: the queue that runs them (a prep takes
  * longer than a request's `waitUntil` may: a minute or two of lookups and a
@@ -76,6 +81,23 @@ async function complete({
   messages,
   schema,
 }: Parameters<PrepTools["complete"]>[0]) {
+  const responseFormat = {
+    type: "json_schema",
+    json_schema: { name: "meeting_prep", strict: true, schema },
+  };
+  const binding = workersAiBinding();
+  if (binding) {
+    const body = await workersAiChat(binding, {
+      messages,
+      response_format: responseFormat,
+    });
+    return {
+      content: body.choices?.[0]?.message?.content ?? null,
+      model: WORKERS_AI_CHAT_MODEL,
+      inputTokens: body.usage?.prompt_tokens ?? 0,
+      outputTokens: body.usage?.completion_tokens ?? 0,
+    };
+  }
   const ai = createGatewayFetch({ env, for: { background: true } });
   const response = await ai(`${aiBaseUrl("openai")}/chat/completions`, {
     method: "POST",
@@ -83,10 +105,7 @@ async function complete({
     body: JSON.stringify({
       model: NOTES_MODEL,
       messages,
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "meeting_prep", strict: true, schema },
-      },
+      response_format: responseFormat,
     }),
   });
   const refused = await gatewayRefusal(response);

@@ -346,6 +346,7 @@ export interface TranscriptionToken {
   expiresAt: number;
   model: string;
   sampleRate: 24000;
+  transport?: "workers-ai";
 }
 
 /** POST /meetings/:id/share → 201 */

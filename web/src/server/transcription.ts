@@ -1,3 +1,4 @@
+import { workersAiBinding } from "./workers-ai";
 import {
   aiBaseUrl,
   createGatewayFetch,
@@ -6,6 +7,7 @@ import {
   refusalFromError,
 } from "@every-app/sdk/server";
 import { env } from "cloudflare:workers";
+import { Buffer } from "node:buffer";
 import type { z } from "zod";
 import type {
   TranscriptionToken,
@@ -32,6 +34,22 @@ export async function mintTranscriptionToken(
   request: Request,
   input: z.infer<typeof transcriptionTokenInput>,
 ): Promise<TranscriptionToken> {
+  if (workersAiBinding()) {
+    if (request.headers.get("x-scribe-transcription") === "workers-ai") {
+      return {
+        value: "",
+        expiresAt: Math.floor(Date.now() / 1000) + 14 * 60,
+        model: "@cf/deepgram/nova-3",
+        sampleRate: 24000,
+        transport: "workers-ai",
+      };
+    }
+    throw new TranscriptionRefused(
+      "realtime_unavailable",
+      "Use audio chunks for this Workers AI installation.",
+      503,
+    );
+  }
   const ai = openai(request);
   const response = await ai(
     `${providerBaseUrl("openai")}/v1/realtime/client_secrets`,
@@ -103,16 +121,23 @@ function openai(request: Request): ReturnType<typeof createGatewayFetch> {
 }
 
 /**
- * The fallback when the Gateway's operator hasn't allowed the Realtime
- * route: the Mac app posts a short WAV chunk, the Worker forwards it to
- * OpenAI's transcription endpoint (an inference route, always allowed) and
- * keeps the text only. The audio is read once and dropped.
+ * The Mac app posts a short WAV chunk when live transcription is unavailable.
+ * Send it to the native Whisper binding or the Gateway's OpenAI route, and
+ * keep only the transcript.
  */
 export async function transcribeChunk(
   request: Request,
   file: File,
   language?: string,
 ): Promise<string> {
+  const binding = workersAiBinding();
+  if (binding) {
+    const result = (await binding.run("@cf/openai/whisper-large-v3-turbo", {
+      audio: Buffer.from(await file.arrayBuffer()).toString("base64"),
+      ...(language ? { language } : {}),
+    })) as { text?: string };
+    return result.text?.trim() ?? "";
+  }
   const ai = openai(request);
   const form = new FormData();
   form.set("model", CHUNK_MODEL);
