@@ -3,6 +3,8 @@ import { defineEveryApp } from "@every-app/sdk";
 // defineEveryApp types the manifest. The Gateway's registry holds it; the
 // Worker never reads it, so a fact the code needs at run time (the notes
 // model) is written in the code too.
+const useWorkersAi = process.env.SCRIBE_AI_PROVIDER === "workers-ai";
+
 export default defineEveryApp({
   // The app was "talk" until 2026-11. previousIds makes the deploy rename the
   // registered app in place: same Worker (every-<org>-talk), same D1 and R2,
@@ -21,6 +23,7 @@ export default defineEveryApp({
   // Every member of the workspace can open it; notes are private by default.
   access: "everyone",
   resources: {
+    ...(useWorkersAi ? { ai: ["AI"] } : {}),
     d1: ["DB"],
     // The desktop app's private update feed: electron-builder's
     // latest-mac.yml, zips, dmgs and blockmaps under mac/, served to members
@@ -58,12 +61,14 @@ export default defineEveryApp({
     "/favicon.ico",
     "/apple-touch-icon.png",
   ],
-  providers: [
-    {
-      id: "openai",
-      why: "Transcribes meetings live (Realtime) and writes the notes.",
-    },
-  ],
+  providers: useWorkersAi
+    ? []
+    : [
+        {
+          id: "openai",
+          why: "Transcribes meetings live (Realtime) and writes the notes.",
+        },
+      ],
   ai: {
     // The one chat model the notes are written with (the Gateway's OpenAI
     // seed); NOTES_MODEL in src/server/notesPrompt.ts must equal it (a test

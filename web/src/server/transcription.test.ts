@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The Gateway's OpenAI fetch, faked: records the request, answers what the
 // test sets. The Worker env is empty; nothing reads it past createGatewayFetch.
 const fake = vi.hoisted(() => ({
+  env: {} as { AI?: { run: ReturnType<typeof vi.fn> } },
   requests: [] as { url: string; init: RequestInit }[],
   answer: () => Response.json({ text: " Hello there " }),
 }));
-vi.mock("cloudflare:workers", () => ({ env: {} }));
+vi.mock("cloudflare:workers", () => ({ env: fake.env }));
 vi.mock("@every-app/sdk/server", async (original) => ({
   ...(await original<typeof import("@every-app/sdk/server")>()),
   createGatewayFetch: () => async (url: string, init: RequestInit) => {
@@ -23,11 +24,23 @@ const request = new Request("https://scribe.test/api/v1/x");
 const wav = new File([new Uint8Array(44)], "chunk.wav", { type: "audio/wav" });
 
 beforeEach(() => {
+  delete fake.env.AI;
   fake.requests = [];
   fake.answer = () => Response.json({ text: " Hello there " });
 });
 
 describe("transcribeChunk", () => {
+  it("transcribes WAV chunks through the native binding", async () => {
+    const run = vi.fn(async () => ({ text: " Native transcript " }));
+    fake.env.AI = { run };
+    expect(await transcribeChunk(request, wav, "en")).toBe("Native transcript");
+    expect(run).toHaveBeenCalledWith("@cf/openai/whisper-large-v3-turbo", {
+      audio: { body: await wav.arrayBuffer(), contentType: "audio/wav" },
+      language: "en",
+    });
+    expect(fake.requests).toEqual([]);
+  });
+
   it("posts the chunk to OpenAI's transcription route through the Gateway", async () => {
     expect(await transcribeChunk(request, wav, "en")).toBe("Hello there");
     const [sent] = fake.requests;

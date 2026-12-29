@@ -1,4 +1,9 @@
 import {
+  workersAiBinding,
+  workersAiChat,
+  WORKERS_AI_CHAT_MODEL,
+} from "./workers-ai";
+import {
   aiBaseUrl,
   createGatewayFetch,
   gatewayRefusal,
@@ -55,38 +60,54 @@ export async function generateNotes(
       );
       return;
     }
-    const ai = createGatewayFetch({ env, for: request });
-    const response = await ai(`${aiBaseUrl("openai")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: NOTES_MODEL,
-        messages: buildNotesMessages({
-          title,
-          writeTitle,
-          instructions: template.instructions,
-          transcript,
-          jottings,
-          attendees,
-        }),
-      }),
+    const messages = buildNotesMessages({
+      title,
+      writeTitle,
+      instructions: template.instructions,
+      transcript,
+      jottings,
+      attendees,
     });
-    const refused = await gatewayRefusal(response);
-    if (refused) throw new Error(`${refused.code}: ${refused.message}`);
-    if (!response.ok) throw new Error(`OpenAI answered ${response.status}`);
-    const body = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const answer = body.choices?.[0]?.message?.content?.trim() ?? "";
+    const binding = workersAiBinding();
+    const answer = binding
+      ? ((
+          await workersAiChat(binding, { messages })
+        ).choices?.[0]?.message?.content?.trim() ?? "")
+      : await openAiNotes(request, messages);
     const { title: newTitle, notes: markdown } = writeTitle
       ? splitTitle(answer)
       : { title: null, notes: answer };
-    if (!markdown) throw new Error("OpenAI answered no content");
-    await saveNotes(meetingId, markdown, NOTES_MODEL, template.id, newTitle);
+    if (!markdown) throw new Error("The model answered with no notes");
+    await saveNotes(
+      meetingId,
+      markdown,
+      binding ? WORKERS_AI_CHAT_MODEL : NOTES_MODEL,
+      template.id,
+      newTitle,
+    );
   } catch (error) {
     console.error("[notes] failed", meetingId, error);
     await markFailed(meetingId);
   }
+}
+
+async function openAiNotes(
+  request: Request,
+  messages: ReturnType<typeof buildNotesMessages>,
+): Promise<string> {
+  const ai = createGatewayFetch({ env, for: request });
+  const response = await ai(`${aiBaseUrl("openai")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: NOTES_MODEL, messages }),
+  });
+  const refused = await gatewayRefusal(response);
+  if (refused) throw new Error(`${refused.code}: ${refused.message}`);
+  if (!response.ok) throw new Error(`OpenAI answered ${response.status}`);
+  const body = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  return body.choices?.[0]?.message?.content?.trim() ?? "";
 }
 
 /**

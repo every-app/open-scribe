@@ -51,8 +51,11 @@ export default defineConfig({
   },
   optimizeDeps: sharedUiDeps,
   plugins: [
-    // Reads cloudflare.config.ts. Local dev never touches remote resources.
-    cloudflare({ viteEnvironment: { name: "ssr" }, remoteBindings: false }),
+    // Only the native AI binding is marked remote in the Worker config.
+    cloudflare({
+      viteEnvironment: { name: "ssr" },
+      remoteBindings: process.env.SCRIBE_AI_PROVIDER === "workers-ai",
+    }),
     tsConfigPaths(),
     tanstackStart(),
     viteReact(),

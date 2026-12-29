@@ -1,3 +1,4 @@
+import { workersAiBinding } from "./workers-ai";
 import {
   aiBaseUrl,
   createGatewayFetch,
@@ -32,6 +33,22 @@ export async function mintTranscriptionToken(
   request: Request,
   input: z.infer<typeof transcriptionTokenInput>,
 ): Promise<TranscriptionToken> {
+  if (workersAiBinding()) {
+    if (request.headers.get("x-scribe-transcription") === "workers-ai") {
+      return {
+        value: "",
+        expiresAt: Math.floor(Date.now() / 1000) + 14 * 60,
+        model: "@cf/deepgram/nova-3",
+        sampleRate: 24000,
+        transport: "workers-ai",
+      };
+    }
+    throw new TranscriptionRefused(
+      "realtime_unavailable",
+      "Use audio chunks for this Workers AI installation.",
+      503,
+    );
+  }
   const ai = openai(request);
   const response = await ai(
     `${providerBaseUrl("openai")}/v1/realtime/client_secrets`,
@@ -113,6 +130,14 @@ export async function transcribeChunk(
   file: File,
   language?: string,
 ): Promise<string> {
+  const binding = workersAiBinding();
+  if (binding) {
+    const result = (await binding.run("@cf/openai/whisper-large-v3-turbo", {
+      audio: { body: await file.arrayBuffer(), contentType: "audio/wav" },
+      ...(language ? { language } : {}),
+    })) as { text?: string };
+    return result.text?.trim() ?? "";
+  }
   const ai = openai(request);
   const form = new FormData();
   form.set("model", CHUNK_MODEL);

@@ -1,3 +1,4 @@
+import { openTranscriptionStream } from "@/server/transcription-stream";
 import { transcriptionTokenInput } from "@/api/contract";
 import { createFileRoute } from "@tanstack/react-router";
 import { api, json, readJson, requireApiUser } from "@/server/api";
@@ -12,6 +13,14 @@ export const Route = createFileRoute(
 )({
   server: {
     handlers: {
+      GET: api(async ({ request, params }) => {
+        const user = await requireApiUser(request);
+        const meeting = await getMeeting(user, params.id!);
+        if (!meeting?.mine || meeting.status !== "recording") {
+          return json({ error: "not_found" }, 404);
+        }
+        return openTranscriptionStream(request);
+      }),
       POST: api(async ({ request, params }) => {
         const user = await requireApiUser(request);
         const meeting = await getMeeting(user, params.id!);
