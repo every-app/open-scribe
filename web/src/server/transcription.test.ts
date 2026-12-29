@@ -33,9 +33,16 @@ describe("transcribeChunk", () => {
   it("transcribes WAV chunks through the native binding", async () => {
     const run = vi.fn(async () => ({ text: " Native transcript " }));
     fake.env.AI = { run };
-    expect(await transcribeChunk(request, wav, "en")).toBe("Native transcript");
+    const chunk = new File(
+      [Uint8Array.of(82, 73, 70, 70, 0, 255, 128, 1)],
+      "sample.wav",
+      { type: "audio/wav" },
+    );
+    expect(await transcribeChunk(request, chunk, "en")).toBe(
+      "Native transcript",
+    );
     expect(run).toHaveBeenCalledWith("@cf/openai/whisper-large-v3-turbo", {
-      audio: { body: await wav.arrayBuffer(), contentType: "audio/wav" },
+      audio: "UklGRgD/gAE=",
       language: "en",
     });
     expect(fake.requests).toEqual([]);

@@ -7,6 +7,7 @@ import {
   refusalFromError,
 } from "@every-app/sdk/server";
 import { env } from "cloudflare:workers";
+import { Buffer } from "node:buffer";
 import type { z } from "zod";
 import type {
   TranscriptionToken,
@@ -120,10 +121,9 @@ function openai(request: Request): ReturnType<typeof createGatewayFetch> {
 }
 
 /**
- * The fallback when the Gateway's operator hasn't allowed the Realtime
- * route: the Mac app posts a short WAV chunk, the Worker forwards it to
- * OpenAI's transcription endpoint (an inference route, always allowed) and
- * keeps the text only. The audio is read once and dropped.
+ * The Mac app posts a short WAV chunk when live transcription is unavailable.
+ * Send it to the native Whisper binding or the Gateway's OpenAI route, and
+ * keep only the transcript.
  */
 export async function transcribeChunk(
   request: Request,
@@ -133,7 +133,7 @@ export async function transcribeChunk(
   const binding = workersAiBinding();
   if (binding) {
     const result = (await binding.run("@cf/openai/whisper-large-v3-turbo", {
-      audio: { body: await file.arrayBuffer(), contentType: "audio/wav" },
+      audio: Buffer.from(await file.arrayBuffer()).toString("base64"),
       ...(language ? { language } : {}),
     })) as { text?: string };
     return result.text?.trim() ?? "";
