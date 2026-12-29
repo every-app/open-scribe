@@ -35,7 +35,7 @@ export async function openTranscriptionStream(
   client.accept();
 
   const pending: {
-    id: string | null;
+    id: string;
     deadline: ReturnType<typeof setTimeout>;
   }[] = [];
   let text = "";
@@ -80,9 +80,8 @@ export async function openTranscriptionStream(
           break;
         }
         case "input_audio_buffer.clear":
-          if (pending.length >= 16) return close();
-          pending.push({ id: null, deadline: setTimeout(close, 2500) });
-          upstream.send(JSON.stringify({ type: "Finalize" }));
+          // The recorder calls clear when its VAD finds only silence.
+          // Deepgram need not acknowledge a silence-only Finalize.
           break;
       }
     } catch {
