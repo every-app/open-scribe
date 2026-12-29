@@ -12,6 +12,7 @@ export default defineEveryApp({
   // app's bearer calls are served there). Removing "talk" stops serving that
   // hostname and signs out desktop apps that signed in on it.
   id: "scribe",
+  build: "pnpm exec vite build --mode production",
   previousIds: ["talk"],
   name: "Scribe",
   description:
